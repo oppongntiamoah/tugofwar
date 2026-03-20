@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Math Tug of War</title>
+{% load static %}
+<link rel="stylesheet" href="{% static 'game/css/style.css' %}">
+</head>
+<body>
+<div class="stars"></div>
+<div class="container center-page">
+
+  <h1 class="game-title">🪢 Math Tug of War</h1>
+  <p class="subtitle">IB MYP &amp; DP Edition · Real-Time Multiplayer</p>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('host')">🏠 Host a Game</button>
+    <button class="tab" onclick="switchTab('join')">🔗 Join a Game</button>
+  </div>
+
+  <!-- HOST FORM -->
+  <div id="hostTab" class="card">
+    <form method="post" action="/create/">
+      {% csrf_token %}
+      <div class="form-group">
+        <label>Your Nickname</label>
+        <input name="name" type="text" placeholder="MathWizard" maxlength="16" required>
+      </div>
+
+      <label class="form-label">Choose Your Avatar</label>
+      <div class="avatar-grid" id="hostAvatarGrid"></div>
+      <input type="hidden" name="avatar" id="hostAvatarInput" value="🧙">
+
+      <div class="row-2">
+        <div class="form-group">
+          <label>Curriculum</label>
+          <select name="curriculum">
+            <option value="MYP1">MYP 1 (Grade 6)</option>
+            <option value="MYP2">MYP 2 (Grade 7)</option>
+            <option value="MYP3">MYP 3 (Grade 8)</option>
+            <option value="MYP4">MYP 4 (Grade 9)</option>
+            <option value="MYP5" selected>MYP 5 (Grade 10)</option>
+            <option value="DP1">DP Year 1 (Grade 11)</option>
+            <option value="DP2">DP Year 2 (Grade 12)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Win Condition</label>
+          <select name="win_points">
+            <option value="3">First to 3 pts</option>
+            <option value="5" selected>First to 5 pts</option>
+            <option value="7">First to 7 pts</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Question Timer</label>
+        <select name="timer">
+          <option value="15">15 seconds (Fast!)</option>
+          <option value="20" selected>20 seconds</option>
+          <option value="30">30 seconds (Relaxed)</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-primary">🚀 Create Room</button>
+    </form>
+  </div>
+
+  <!-- JOIN FORM -->
+  <div id="joinTab" class="card" style="display:none">
+    <form method="post" action="/join/">
+      {% csrf_token %}
+      <div class="form-group">
+        <label>Your Nickname</label>
+        <input name="name" type="text" placeholder="AlgebraAce" maxlength="16" required>
+      </div>
+
+      <label class="form-label">Choose Your Avatar</label>
+      <div class="avatar-grid" id="joinAvatarGrid"></div>
+      <input type="hidden" name="avatar" id="joinAvatarInput" value="🦸">
+
+      <div class="form-group">
+        <label>Room Code</label>
+        <input name="room_code" type="text" placeholder="ABCD" maxlength="4"
+               style="text-transform:uppercase;letter-spacing:.3em;font-size:1.4rem;text-align:center" required>
+      </div>
+
+      <label class="form-label">Choose Team</label>
+      <div class="team-choice">
+        <label class="team-btn blue-team">
+          <input type="radio" name="team" value="blue" checked>
+          <span>🔵 Blue Team</span>
+        </label>
+        <label class="team-btn red-team">
+          <input type="radio" name="team" value="red">
+          <span>🔴 Red Team</span>
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-red">⚡ Join Room</button>
+    </form>
+  </div>
+
+</div>
+
+<script src="{% static 'game/js/avatars.js' %}"></script>
+<script>
+buildAvatarGrid('hostAvatarGrid', 'hostAvatarInput', '🧙');
+buildAvatarGrid('joinAvatarGrid', 'joinAvatarInput', '🦸');
+
+function switchTab(tab) {
+  document.getElementById('hostTab').style.display = tab === 'host' ? 'block' : 'none';
+  document.getElementById('joinTab').style.display = tab === 'join' ? 'block' : 'none';
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (i===0) === (tab==='host')));
+}
+</script>
+</body>
+</html>

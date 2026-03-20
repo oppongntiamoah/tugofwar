@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Room {{ room_code }} · Math Tug of War</title>
+{% load static %}
+<link rel="stylesheet" href="{% static 'game/css/style.css' %}">
+</head>
+<body>
+<div class="stars"></div>
+<div id="notifContainer"></div>
+
+<!-- ══ LOBBY ══════════════════════════════════════════ -->
+<div id="lobbyScreen" class="container center-page">
+  <div class="room-code-display">
+    <p class="code-label">ROOM CODE</p>
+    <div class="code-value">{{ room_code }}</div>
+    <p class="code-hint">Share this code with friends on other devices!</p>
+  </div>
+
+  <div class="teams-grid">
+    <div class="team-card blue-card">
+      <div class="team-title blue-text">🔵 Blue Team</div>
+      <div id="blueList"><p class="empty-msg">Waiting…</p></div>
+    </div>
+    <div class="team-card red-card">
+      <div class="team-title red-text">🔴 Red Team</div>
+      <div id="redList"><p class="empty-msg">Waiting…</p></div>
+    </div>
+  </div>
+
+  <div class="lobby-meta">
+    <span class="badge curriculum-badge" id="currBadge">📚 —</span>
+    <span class="badge pts-badge" id="winBadge">🏆 —</span>
+    <span class="badge timer-badge" id="timerBadge">⏱ —</span>
+  </div>
+
+  {% if is_host %}
+  <div id="hostPanel">
+    <button class="btn btn-primary" id="startBtn" onclick="startGame()" disabled>
+      🎮 Start Game
+    </button>
+    <p class="info-text">Need at least 1 player per team to start.</p>
+  </div>
+  {% else %}
+  <div id="guestPanel">
+    <div class="waiting-spin"><div class="spinner"></div><span>Waiting for host to start…</span></div>
+    <button class="btn btn-ghost" id="readyBtn" onclick="markReady()">✅ Mark Ready</button>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ══ GAME ═══════════════════════════════════════════ -->
+<div id="gameScreen" class="container game-layout" style="display:none">
+
+  <div class="my-bar {% if player_team == 'blue' %}blue-bar{% else %}red-bar{% endif %}">
+    <span class="my-avatar">{{ player_avatar }}</span>
+    <span class="my-name">{{ player_name }}</span>
+    <span class="my-team">{% if player_team == 'blue' %}🔵 Blue{% else %}🔴 Red{% endif %}</span>
+    <span class="round-label" id="roundLabel">Round 1</span>
+  </div>
+
+  <div class="scoreboard">
+    <div class="score-col blue-score">
+      <div class="score-num" id="blueScore">0</div>
+      <div class="score-lbl">🔵 BLUE</div>
+    </div>
+    <div class="vs-text">VS</div>
+    <div class="score-col red-score">
+      <div class="score-num" id="redScore">0</div>
+      <div class="score-lbl">RED 🔴</div>
+    </div>
+  </div>
+
+  <!-- Rope Arena -->
+  <div class="rope-arena">
+    <div class="arena-sky">
+      <div class="cloud" style="left:10%;animation-delay:0s">☁️</div>
+      <div class="cloud" style="left:65%;animation-delay:3s">☁️</div>
+    </div>
+    <div class="arena-ground"></div>
+    <div class="pullers blue-pullers" id="bluePullers"></div>
+    <div class="pullers red-pullers"  id="redPullers"></div>
+    <div class="rope-line">
+      <div class="rope-texture"></div>
+      <div class="flag-marker" id="ropeFlag">🏁</div>
+      <div class="center-post"></div>
+    </div>
+    <div class="mud-zone left-mud"></div>
+    <div class="mud-zone right-mud"></div>
+  </div>
+
+  <!-- Progress bar -->
+  <div class="progress-wrap">
+    <div class="prog-blue" id="progBlue" style="width:50%"></div>
+    <div class="prog-center"></div>
+    <div class="prog-red" id="progRed" style="width:50%"></div>
+  </div>
+  <div class="prog-labels"><span class="blue-text">🔵 Blue</span><span class="red-text">Red 🔴</span></div>
+
+  <!-- Question -->
+  <div class="question-card" id="questionCard">
+    <div class="q-meta">
+      <span class="badge curriculum-badge" id="qCurr">—</span>
+      <span class="badge topic-badge" id="qTopic">—</span>
+      <span class="badge pts-badge">+1 pt</span>
+      <span class="timer-display" id="timerDisplay">—s</span>
+    </div>
+    <div class="q-text" id="qText">Loading question…</div>
+    <div class="options-grid" id="optGrid"></div>
+    <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+  </div>
+
+  <!-- Live feed -->
+  <div class="live-feed" id="liveFeed"></div>
+</div>
+
+<!-- ══ WIN SCREEN ═════════════════════════════════════ -->
+<div id="winScreen" class="container center-page" style="display:none">
+  <div class="win-trophy" id="winTrophy">🏆</div>
+  <h1 class="win-title" id="winTitle">Team Wins!</h1>
+  <p class="win-sub" id="winSub"></p>
+  <div class="btn-row">
+    {% if is_host %}
+    <button class="btn btn-primary" onclick="playAgain()">🔄 Play Again</button>
+    {% else %}
+    <p class="info-text">Waiting for host to start again…</p>
+    {% endif %}
+    <a href="/" class="btn btn-ghost">🏠 Home</a>
+  </div>
+</div>
+
+<script src="{% static 'game/js/avatars.js' %}"></script>
+<script>
+// ── CONFIG from Django ──────────────────────
+const ROOM_CODE   = "{{ room_code }}";
+const MY_NAME     = "{{ player_name }}";
+const MY_AVATAR   = "{{ player_avatar }}";
+const MY_TEAM     = "{{ player_team }}";
+const IS_HOST     = {{ is_host|yesno:"true,false" }};
+const CURRICULUM  = "{{ curriculum }}";
+const WIN_POINTS  = {{ win_points }};
+const TIMER_SECS  = {{ timer }};
+
+// ── WS connection ───────────────────────────
+const proto = location.protocol === "https:" ? "wss" : "ws";
+const ws = new WebSocket(`${proto}://${location.host}/ws/room/${ROOM_CODE}/`);
+
+let timerInterval = null;
+let timerLeft     = TIMER_SECS;
+let currentQ      = null;
+let answered      = false;
+let ropePos       = 0;
+
+ws.onopen = () => {
+  ws.send(JSON.stringify({
+    action: "join",
+    name: MY_NAME, avatar: MY_AVATAR, team: MY_TEAM,
+    is_host: IS_HOST,
+    curriculum: CURRICULUM, win_points: WIN_POINTS, timer: TIMER_SECS,
+  }));
+};
+
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+  handlers[msg.type]?.(msg);
+};
+
+ws.onerror = () => notify("WebSocket error — reload the page.", "error");
+ws.onclose = () => notify("Disconnected from server.", "error");
+
+// ── MESSAGE HANDLERS ────────────────────────
+const handlers = {
+
+  lobby_update(msg) {
+    updateLobby(msg);
+  },
+
+  // Server started the game — show game screen, scores, rope
+  game_start(msg) {
+    showScreen("gameScreen");
+    ropePos = msg.rope_pos;
+    updateScores(msg.scores);
+    updateRope(ropePos);
+    renderPullers(msg.players);
+    document.getElementById("roundLabel").textContent = `Round ${msg.round}`;
+    // My personal question arrives separately via "your_question"
+  },
+
+  // My personal question (only sent to me)
+  your_question(msg) {
+    showQuestion(msg.question);
+  },
+
+  // My personal answer result — reveal correct/wrong on my buttons
+  your_answer_result(msg) {
+    const btns = document.querySelectorAll(".opt-btn");
+    btns.forEach((b, i) => {
+      b.disabled = true;
+      if (i === msg.correct_idx) b.classList.add("correct");
+      else if (i === msg.chosen_idx && !msg.correct) b.classList.add("wrong");
+    });
+    if (msg.correct) notify("✅ Correct! +1 for your team!", "success");
+    else             notify("❌ Wrong answer!", "error");
+  },
+
+  // My timer ran out — reveal answer on my buttons
+  your_time_up(msg) {
+    clearInterval(timerInterval);
+    notify("⏰ Time's up!", "error");
+    const btns = document.querySelectorAll(".opt-btn");
+    btns.forEach((b, i) => {
+      b.disabled = true;
+      if (i === msg.correct_idx) b.classList.add("correct");
+    });
+  },
+
+  // Broadcast to ALL: someone scored (or missed) — update rope + feed
+  score_update(msg) {
+    ropePos = msg.rope_pos;
+    updateScores(msg.scores);
+    updateRope(ropePos);
+    const icon = msg.correct ? "✅" : "⏰";
+    addFeedItem(`${msg.player_avatar} ${msg.player_name} — ${icon} ${msg.correct ? "Correct!" : "Time up / Wrong"}`);
+    // Toast only for other team scoring (don't double-notify yourself)
+    if (msg.team !== MY_TEAM && msg.correct)
+      notify(`${msg.player_avatar} ${msg.player_name} scored for ${msg.team === "blue" ? "🔵 Blue" : "🔴 Red"}!`, "info");
+  },
+
+  game_won(msg) {
+    clearInterval(timerInterval);
+    showWin(msg.winner, msg.scores);
+  },
+
+  player_left(msg) {
+    notify(`${msg.name} left the game.`, "info");
+    updateLobby({ players: msg.players });
+  },
+
+  error(msg) {
+    notify("⚠️ " + msg.msg, "error");
+  },
+};
+
+// ── LOBBY ───────────────────────────────────
+function updateLobby(msg) {
+  const players = msg.players || [];
+  const blue = players.filter(p => p.team === "blue");
+  const red  = players.filter(p => p.team === "red");
+
+  renderTeamList("blueList", blue);
+  renderTeamList("redList",  red);
+
+  if (msg.curriculum) {
+    document.getElementById("currBadge").textContent  = `📚 ${msg.curriculum}`;
+    document.getElementById("winBadge").textContent   = `🏆 First to ${msg.win_points}`;
+    document.getElementById("timerBadge").textContent = `⏱ ${msg.timer}s`;
+  }
+
+  // Start button logic (host only)
+  const startBtn = document.getElementById("startBtn");
+  if (startBtn) startBtn.disabled = !(blue.length > 0 && red.length > 0);
+}
+
+function renderTeamList(id, players) {
+  const el = document.getElementById(id);
+  if (!players.length) { el.innerHTML = '<p class="empty-msg">Waiting…</p>'; return; }
+  el.innerHTML = players.map(p => `
+    <div class="player-chip">
+      <span>${p.avatar}</span>
+      <span>${p.name}</span>
+      ${p.is_host ? '<span class="host-crown">👑</span>' : ''}
+      <span class="ready-dot ${p.ready ? 'ready' : ''}"></span>
+    </div>`).join('');
+}
+
+// ── GAME UI ─────────────────────────────────
+function showQuestion(q) {
+  currentQ = q;
+  answered = false;
+  document.getElementById("qCurr").textContent  = CURRICULUM;
+  document.getElementById("qTopic").textContent = q.topic || "Math";
+  document.getElementById("qText").textContent  = q.q;
+
+  const grid = document.getElementById("optGrid");
+  grid.innerHTML = "";
+  q.opts.forEach((opt, i) => {
+    const btn = document.createElement("button");
+    btn.className = "opt-btn";
+    btn.textContent = opt;
+    btn.onclick = () => submitAnswer(i, btn);
+    grid.appendChild(btn);
+  });
+
+  startTimer(q.timer || TIMER_SECS);
+}
+
+function submitAnswer(idx, btn) {
+  if (answered) return;
+  answered = true;
+  ws.send(JSON.stringify({ action: "answer", choice: idx }));
+}
+
+function startTimer(secs) {
+  clearInterval(timerInterval);
+  timerLeft = secs;
+  const fill    = document.getElementById("timerFill");
+  const display = document.getElementById("timerDisplay");
+  fill.style.width = "100%";
+  fill.style.background = "";
+  fill.classList.remove("warning");
+
+  timerInterval = setInterval(() => {
+    timerLeft--;
+    const pct = (timerLeft / secs) * 100;
+    fill.style.width = pct + "%";
+    display.textContent = timerLeft + "s";
+    if (pct < 40) fill.classList.add("warning");
+    if (timerLeft <= 0) clearInterval(timerInterval);
+  }, 1000);
+}
+
+function updateScores(scores) {
+  document.getElementById("blueScore").textContent = scores.blue || 0;
+  document.getElementById("redScore").textContent  = scores.red  || 0;
+}
+
+function updateRope(pos) {
+  // pos: -1 = full blue, 0 = center, +1 = full red
+  const pct = 50 + pos * 38;
+  document.getElementById("ropeFlag").style.left = pct + "%";
+  const blueW = Math.max(5, 50 - pos * 38);
+  const redW  = Math.max(5, 50 + pos * 38);
+  document.getElementById("progBlue").style.width = blueW + "%";
+  document.getElementById("progRed").style.width  = redW  + "%";
+
+  // Shake effect when rope moves
+  const arena = document.querySelector(".rope-arena");
+  arena.classList.remove("shake");
+  void arena.offsetWidth;
+  arena.classList.add("shake");
+}
+
+function renderPullers(players) {
+  const blue = (players || []).filter(p => p.team === "blue");
+  const red  = (players || []).filter(p => p.team === "red");
+  document.getElementById("bluePullers").innerHTML = blue.map(p => `<span class="puller">${p.avatar}</span>`).join("");
+  document.getElementById("redPullers").innerHTML  = red.map(p  => `<span class="puller">${p.avatar}</span>`).join("");
+}
+
+function addFeedItem(text) {
+  const feed = document.getElementById("liveFeed");
+  const item = document.createElement("div");
+  item.className = "feed-item";
+  item.textContent = text;
+  feed.prepend(item);
+  if (feed.children.length > 6) feed.lastChild.remove();
+}
+
+// ── WIN ─────────────────────────────────────
+function showWin(winner, scores) {
+  showScreen("winScreen");
+  const isBlue = winner === "blue";
+  document.getElementById("winTrophy").textContent = isBlue ? "🔵" : "🔴";
+  const title = document.getElementById("winTitle");
+  title.textContent = isBlue ? "🔵 Blue Team Wins!" : "🔴 Red Team Wins!";
+  title.className = "win-title " + (isBlue ? "blue-text" : "red-text");
+  document.getElementById("winSub").textContent =
+    `Final Score — Blue ${scores.blue}  :  ${scores.red} Red`;
+  launchConfetti();
+}
+
+function launchConfetti() {
+  const colors = ["#3b82f6","#ef4444","#f59e0b","#4ade80","#c084fc"];
+  for (let i = 0; i < 80; i++) {
+    const el = document.createElement("div");
+    el.className = "confetti";
+    el.style.cssText = `left:${Math.random()*100}vw;background:${colors[i%colors.length]};
+      animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*1.5}s;
+      width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;border-radius:${Math.random()>0.5?'50%':'2px'}`;
+    document.body.appendChild(el);
+    el.addEventListener("animationend", () => el.remove());
+  }
+}
+
+// ── ACTIONS ─────────────────────────────────
+function startGame()  { ws.send(JSON.stringify({ action: "start_game" })); }
+function markReady()  {
+  ws.send(JSON.stringify({ action: "ready" }));
+  document.getElementById("readyBtn").disabled = true;
+  document.getElementById("readyBtn").textContent = "✅ Ready!";
+}
+function playAgain()  { ws.send(JSON.stringify({ action: "play_again" })); }
+
+// ── UTILS ────────────────────────────────────
+function showScreen(id) {
+  ["lobbyScreen","gameScreen","winScreen"].forEach(s => {
+    document.getElementById(s).style.display = s === id ? (id === "gameScreen" ? "flex" : "flex") : "none";
+  });
+}
+
+function notify(msg, type="") {
+  const c = document.getElementById("notifContainer");
+  const n = document.createElement("div");
+  n.className = "notif " + type;
+  n.textContent = msg;
+  c.appendChild(n);
+  setTimeout(() => { n.style.opacity="0"; setTimeout(()=>n.remove(),400); }, 3000);
+}
+</script>
+</body>
+</html>
